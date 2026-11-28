@@ -17,7 +17,7 @@ def main() -> None:
 
     pivot = df.pivot(index="scenario", columns="method", values="desired_band_pct")
     ax = pivot.plot(kind="bar", figsize=(8, 4.5))
-    ax.set_ylabel("Laiko dalis atstumo juostoje (%)")
+    ax.set_ylabel("Laiko dalis, kai išlaikomas tinkamas atstumas iki žaidėjo (%)")
     ax.set_title("Metodų palyginimas pagal scenarijus (v1)")
     plt.xticks(rotation=0)
     plt.tight_layout()
