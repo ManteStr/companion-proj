@@ -1,0 +1,11 @@
+{
+  "name": "rollout_search",
+  "version": "v1",
+  "seed": 42,
+  "horizon": 4,
+  "desired_band": [
+    2.0,
+    4.5
+  ],
+  "collision_radius": 1.0
+}

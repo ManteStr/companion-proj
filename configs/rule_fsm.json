@@ -1,0 +1,11 @@
+{
+  "name": "rule_fsm",
+  "version": "v1",
+  "seed": 42,
+  "desired_band": [
+    2.0,
+    4.5
+  ],
+  "avoid_radius": 2.2,
+  "hysteresis_margin": 0.25
+}
