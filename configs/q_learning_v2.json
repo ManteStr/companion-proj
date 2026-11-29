@@ -1,0 +1,10 @@
+{
+  "name": "q_learning",
+  "version": "v2",
+  "seed": 42,
+  "episodes": 600,
+  "alpha": 0.1,
+  "gamma": 0.95,
+  "epsilon_start": 0.8,
+  "epsilon_end": 0.02
+}

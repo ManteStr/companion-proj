@@ -1,0 +1,8 @@
+{
+  "name": "imitation_dt",
+  "version": "v2",
+  "seed": 42,
+  "max_depth": 8,
+  "min_samples_leaf": 5,
+  "demo_episodes": 50
+}
