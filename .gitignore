@@ -6,7 +6,6 @@ dist/
 build/
 .venv/
 venv/
-env/
 .conda/
 .DS_Store
 .vscode/*
