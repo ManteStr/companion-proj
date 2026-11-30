@@ -38,9 +38,17 @@ class CompanionEnv:
 
     def reset(self) -> dict[str, float]:
         self.step_count = 0
-        self.player_pos = np.array([0.0, 0.0], dtype=float)
+        if self.seed != 42:
+            jx = float(self._rng.uniform(-0.8, 0.8))
+            jy = float(self._rng.uniform(-0.8, 0.8))
+            cjx = float(self._rng.uniform(-0.6, 0.6))
+            cjy = float(self._rng.uniform(-0.6, 0.6))
+        else:
+            jx = jy = cjx = cjy = 0.0
+
+        self.player_pos = np.array([jx, jy], dtype=float)
         self.player_vel = np.array([1.5, 0.0], dtype=float)
-        self.companion_pos = np.array([-3.0, -0.5], dtype=float)
+        self.companion_pos = np.array([-3.0 + cjx, -0.5 + cjy], dtype=float)
         self.companion_vel = np.array([0.0, 0.0], dtype=float)
         return self._get_obs()
 

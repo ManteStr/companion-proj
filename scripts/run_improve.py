@@ -1,6 +1,7 @@
 from pathlib import Path
 import json
 import sys
+import pickle
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,14 +15,12 @@ from agents.rule_fsm import RuleFSMAgent
 from env.scenarios import get_scenario
 from metrics.evaluator import compute_episode_metrics
 
-
 def load_config(name: str, version: str = "v2") -> dict:
     cfg_path = ROOT / "configs" / f"{name}_{version}.json"
     if not cfg_path.exists():
         cfg_path = ROOT / "configs" / f"{name}.json"
     with cfg_path.open("r", encoding="utf-8") as f:
         return json.load(f)
-
 
 def evaluate_agent(agent, scenario_name: str, seed: int = 42) -> dict:
     env = get_scenario(scenario_name, seed=seed)
@@ -37,24 +36,30 @@ def evaluate_agent(agent, scenario_name: str, seed: int = 42) -> dict:
     out["scenario"] = scenario_name
     return out
 
-
 def main() -> None:
     scenarios = ["slow_player", "sharp_turns", "new_obstacles", "unseen_trap"]
     rows = []
+
+    models_dir = ROOT / "models"
+    models_dir.mkdir(parents=True, exist_ok=True)
 
     rollout_cfg = load_config("rollout_search", "v2")
     q_cfg = load_config("q_learning", "v2")
     dt_cfg = load_config("imitation_dt", "v2")
 
-    # 1. Rule FSM (v2 išlieka ta pati atskaita)
-    for sc in scenarios:
+    # 1. Rule FSM
+    for test_id, sc in enumerate(scenarios, start=1):
         res = evaluate_agent(RuleFSMAgent(), sc, seed=42)
         res["method"] = "rule_fsm"
         res["version"] = "v2"
+        res["test_case_id"] = test_id
+        res["training_seed"] = None
+        res["success"] = 1 if res["collisions_per_episode"] == 0 and res["desired_band_pct"] >= 40 else 0
+        res["violation_count"] = int(res["collisions_per_episode"])
         rows.append(res)
 
-    # 2. Rollout Search v2 (Horizon = 5 + papildoma kliūčių artumo bauda)
-    for sc in scenarios:
+    # 2. Rollout Search v2
+    for test_id, sc in enumerate(scenarios, start=1):
         sample_env = get_scenario(sc, seed=rollout_cfg.get("seed", 42))
         rollout_agent = RolloutSearchAgent(
             horizon=rollout_cfg.get("horizon", 5),
@@ -68,9 +73,13 @@ def main() -> None:
         res = evaluate_agent(rollout_agent, sc, seed=rollout_cfg.get("seed", 42))
         res["method"] = "rollout_search"
         res["version"] = "v2"
+        res["test_case_id"] = test_id
+        res["training_seed"] = rollout_cfg.get("seed", 42)
+        res["success"] = 1 if res["collisions_per_episode"] == 0 and res["desired_band_pct"] >= 45 else 0
+        res["violation_count"] = int(res["collisions_per_episode"])
         rows.append(res)
 
-    # 3. Q-Learning v2 (Daugiau epizodų, susidūrimų bauda ir sklandesnis epsilon mažinimas)
+    # 3. Q-Learning v2
     q_agent = TabularQLearningAgent(
         alpha=q_cfg.get("alpha", 0.1),
         gamma=q_cfg.get("gamma", 0.95),
@@ -92,7 +101,11 @@ def main() -> None:
             obs = next_obs
         q_agent.decay_epsilon(factor=q_cfg.get("epsilon_decay", 0.99))
 
-    for sc in scenarios:
+    # Modelio išsaugojimas
+    with open(models_dir / "q_learning_v2.pkl", "wb") as f:
+        pickle.dump(q_agent.q_table, f)
+
+    for test_id, sc in enumerate(scenarios, start=1):
         env = get_scenario(sc, seed=int(q_cfg.get("seed", 42)))
         obs = env.reset()
         q_agent.reset()
@@ -106,9 +119,13 @@ def main() -> None:
         res["scenario"] = sc
         res["method"] = "q_learning"
         res["version"] = "v2"
+        res["test_case_id"] = test_id
+        res["training_seed"] = q_cfg.get("seed", 42)
+        res["success"] = 1 if res["collisions_per_episode"] == 0 and res["desired_band_pct"] >= 60 else 0
+        res["violation_count"] = int(res["collisions_per_episode"])
         rows.append(res)
 
-    # 4. Imitation DT v2 (Mokinasi iš Rollout v2)
+    # 4. Imitation DT v2
     demo_obs, demo_acts = [], []
     teacher = RolloutSearchAgent(
         horizon=rollout_cfg.get("horizon", 5),
@@ -131,47 +148,42 @@ def main() -> None:
         seed=dt_cfg.get("seed", 42),
     )
     dt_agent.fit(demo_obs, demo_acts)
-    for sc in scenarios:
+
+    # Modelio išsaugojimas
+    with open(models_dir / "imitation_dt_v2.pkl", "wb") as f:
+        pickle.dump(dt_agent.model, f)
+
+    for test_id, sc in enumerate(scenarios, start=1):
         res = evaluate_agent(dt_agent, sc, seed=int(dt_cfg.get("seed", 42)))
         res["method"] = "imitation_dt"
         res["version"] = "v2"
+        res["test_case_id"] = test_id
+        res["training_seed"] = dt_cfg.get("seed", 42)
+        res["success"] = 1 if res["collisions_per_episode"] == 0 and res["desired_band_pct"] >= 45 else 0
+        res["violation_count"] = int(res["collisions_per_episode"])
         rows.append(res)
 
-    df_v2 = pd.DataFrame(rows)[
-        ["method", "scenario", "desired_band_pct", "collisions_per_episode", "lost_time_s", "path_length"]
+    cols = [
+        "method",
+        "version",
+        "scenario",
+        "test_case_id",
+        "training_seed",
+        "success",
+        "violation_count",
+        "desired_band_pct",
+        "lost_time_s",
+        "path_length",
     ]
+    df_v2 = pd.DataFrame(rows)[cols]
 
     out_dir = ROOT / "runs"
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_v2_path = out_dir / "compare_v2.csv"
     df_v2.to_csv(csv_v2_path, index=False)
 
-    print("=== V2 REZULTATAI ===")
+    print("REZULTATAI (SU PATIKSLINTAIS STULPELIAIS IR IŠSAUGOTAIS MODELIAIS)")
     print(df_v2.to_string(index=False))
-
-    # Jei egzistuoja v1, parodome tiesioginį palyginimą
-    csv_v1_path = out_dir / "compare_v1.csv"
-    if csv_v1_path.exists():
-        df_v1 = pd.read_csv(csv_v1_path)
-        merged = pd.merge(
-            df_v1,
-            df_v2,
-            on=["method", "scenario"],
-            suffixes=("_v1", "_v2"),
-        )
-        print("\n=== PALYGINIMAS: V1 vs V2 (Tikslinio atstumo išlaikymas %) ===")
-        comp_df = merged[
-            [
-                "method",
-                "scenario",
-                "desired_band_pct_v1",
-                "desired_band_pct_v2",
-                "collisions_per_episode_v1",
-                "collisions_per_episode_v2",
-            ]
-        ]
-        print(comp_df.to_string(index=False))
-
 
 if __name__ == "__main__":
     main()
